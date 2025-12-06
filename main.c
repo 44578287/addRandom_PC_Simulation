@@ -36,6 +36,11 @@ void screen_show()
 
     // 一次性输出整个屏幕
     printf("%s", screen);
+
+    pos.X = 0;
+    pos.Y = 17;
+    SetConsoleCursorPosition(hConsole, pos);
+    printf("%s", debugData);
 }
 
 DWORD WINAPI PrintThread(LPVOID lpParam)

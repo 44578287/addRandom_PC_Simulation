@@ -9,6 +9,9 @@
 #include <windows.h>
 #include "basic_graphics_driver.h"
 
+
+char debugData[1024];
+
 uint8_t number_8x8[10][8] =
 {
     {0x3E, 0x63, 0x73, 0x7B, 0x6F, 0x67, 0x3E, 0x00}, // U+0030 (0)
@@ -38,12 +41,38 @@ uint8_t number_5x7[10][7] =
 };
 
 
-static inline void get_binary_random_number(uint8_t *rand_array)
+typedef struct
 {
+    uint8_t rand_array[16];
+    uint8_t sort_array[16];
+    uint8_t bcd_array[16];
+    uint8_t sort_bcd_array[16];
+    uint16_t sum;
+    uint16_t average;
+} game_status;
+
+
+static inline void get_binary_random_number(game_status *status)
+{
+    debugData[0] = '\0';
+    status->average = 0;
+    status->sum = 0;
+    //改为BCD
     for (int i = 0; i < 16; i++)
     {
-        rand_array[i] = rand() % 100;
+        status->rand_array[i] = rand() % 100;
+        status->sort_array[i] = status->rand_array[i];
+        status->bcd_array[i] = toBcd(status->sort_array[i]);
+        status->sum += status->sort_array[i];
     }
+    status->average = status->sum / 16;
+
+    sort(status->sort_array, 16);
+    for (int i = 0; i < 16; i++)
+    {
+        status->sort_bcd_array[i] = toBcd(status->sort_array[i]);
+    }
+    Sleep(1);
 }
 
 uint8_t mode = 0, pressedKey = 0, pressedKeyNum = 0xFF;
@@ -91,43 +120,54 @@ static inline void game_mode_2()
 static inline void game_mode_3()
 {
     screen_clear();
-    uint8_t rand_num[16] = {0}, sort_num[16] = {0};
-    uint16_t sum = 0, ave = 0;
+    game_status status = {0};
     uint8_t H = 0, T = 0, U = 0;
-
-    get_binary_random_number(rand_num);
-    copy(rand_num, sort_num, 16);
-    sort(sort_num, 16);
-
-    sum = sum_up(rand_num, 16);
-    ave = sum / 16;
+    char bitData[10] = {0};
 
     while (1)
     {
         if (pressedKeyNum != 0xFF)
         {
+            debugData[0] = '\0';
             switch (pressedKeyNum)
             {
                 case 1:
-                    screen_push_data_u8_vertical(0, 0, rand_num, 16, 1);
+                    get_binary_random_number(&status);
+
+                    screen_push_data_u8_vertical(0, 0, status.bcd_array, 16, 1);
+                    for (int i = 0; i < 16; i++)
+                    {
+                        toBin(status.bcd_array[i], bitData);
+                        sprintf(debugData + strlen(debugData), "Num[%02d]: %02d (0x%02X) %s\n", i, status.rand_array[i],
+                                status.bcd_array[i], bitData);
+                    }
+
                     break;
                 case 2:
-                    screen_push_data_u8_vertical(0, 0, sort_num, 16, 1);
+                    screen_push_data_u8_vertical(0, 0, status.sort_bcd_array, 16, 1);
+                    for (int i = 0; i < 16; i++)
+                    {
+                        toBin(status.sort_bcd_array[i], bitData);
+                        sprintf(debugData + strlen(debugData), "Num[%02d]: %02d (0x%02X) %s\n", i, status.sort_array[i],
+                                status.sort_bcd_array[i], bitData);
+                    }
+
                     break;
                 case 3:
-                    H = sum / 100, T = (sum / 10) % 10, U = sum % 10;
-                    screen_push_data_u8(1, 9, number_5x7[H], 8, 1);
-                    screen_push_data_u8(6, 9, number_5x7[T], 8, 1);
-                    screen_push_data_u8(11, 9, number_5x7[U], 8, 1);
+                    H = status.sum / 100, T = (status.sum / 10) % 10, U = status.sum % 10;
+                    screen_push_data_u8(1, 9, number_5x7[H], 7, 1);
+                    screen_push_data_u8(6, 9, number_5x7[T], 7, 1);
+                    screen_push_data_u8(11, 9, number_5x7[U], 7, 1);
                     break;
                 case 4:
-                    H = ave / 100, T = (ave / 10) % 10, U = ave % 10;
-                    screen_push_data_u8(1, 9, number_5x7[H], 8, 1);
-                    screen_push_data_u8(6, 9, number_5x7[T], 8, 1);
-                    screen_push_data_u8(11, 9, number_5x7[U], 8, 1);
+                    H = status.average / 100, T = (status.average / 10) % 10, U = status.average % 10;
+                    screen_push_data_u8(1, 9, number_5x7[H], 7, 1);
+                    screen_push_data_u8(6, 9, number_5x7[T], 7, 1);
+                    screen_push_data_u8(11, 9, number_5x7[U], 7, 1);
                     break;
             }
             pressedKeyNum = 0xFF;
+            sprintf(debugData + strlen(debugData), "Sum: %d\nAverage: %d\n", status.sum, status.average);
         }
 
         Sleep(100);
